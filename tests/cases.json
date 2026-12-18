@@ -1,0 +1,22 @@
+{
+  "lua_embed_smoke": {
+    "arc": true,
+    "out": "tests/conformance/lua_embed_smoke.out",
+    "src": "tests/conformance/lua_embed_smoke.zan"
+  },
+  "scripting_async_scheduler": {
+    "arc": true,
+    "out": "tests/conformance/scripting_async_scheduler.out",
+    "src": "tests/conformance/scripting_async_scheduler.zan"
+  },
+  "scripting_engine_hardening": {
+    "arc": true,
+    "out": "tests/conformance/scripting_engine_hardening.out",
+    "src": "tests/conformance/scripting_engine_hardening.zan"
+  },
+  "scripting_mq_round20": {
+    "arc": true,
+    "out": "tests/conformance/scripting_mq_round20.out",
+    "src": "tests/conformance/scripting_mq_round20.zan"
+  }
+}
