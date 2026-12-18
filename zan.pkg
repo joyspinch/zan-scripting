@@ -4,7 +4,8 @@ version = "1.0.0"
 description = "In-process Lua 5.3/5.4 embedding for Zan (Lua/LuaValue) with the cross-platform native driver bundle — drivers auto-bundle on --publish"
 author = "Zan Team"
 license = "MIT"
+capabilities = ["File", "Native", "Process"]
 
 [dependencies]
-Zan.Diagnostics = "^1.0.0"
-Zan.Security = "^1.0.0"
+Zan.Diagnostics = { version = "^1.0.0", source = "github:joyspinch/zan-diagnostics#main" }
+Zan.Security = { version = "^1.0.0", source = "github:joyspinch/zan-security#main" }
