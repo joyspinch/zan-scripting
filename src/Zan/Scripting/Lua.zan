@@ -722,7 +722,7 @@ public class Lua {
         LuaRawLenFn length = (LuaRawLenFn)Lua.addr_rawlen;
         long bytes = length(L, index);
         if (bytes > 2147483647L) { throw new InvalidOperationException("Lua string is too large"); }
-        return Marshal.PtrToStringUtf8(data, (int)bytes);
+        return Marshal.PtrToStringUtf8(data, (int)bytes) ?? "";
     }
 
     public static bool ArgBool(nint L, int index) {
