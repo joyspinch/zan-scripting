@@ -183,7 +183,11 @@ public static class LuaScheduler {
             LuaScheduler.currentRunningTask.WakeTime = LuaScheduler.currentTime + seconds;
             LuaScheduler.currentRunningTask.IsWaitingTimer = true;
         }
-        return Lua.Yield(L, 0);
+        try {
+            return Lua.Yield(L, 0);
+        } catch (Exception) {
+            return 0;
+        }
     }
 
     private static int NativeYield(nint L) {
@@ -191,6 +195,10 @@ public static class LuaScheduler {
             LuaScheduler.currentRunningTask.WakeTime = LuaScheduler.currentTime;
             LuaScheduler.currentRunningTask.IsWaitingTimer = false;
         }
-        return Lua.Yield(L, 0);
+        try {
+            return Lua.Yield(L, 0);
+        } catch (Exception) {
+            return 0;
+        }
     }
 }
