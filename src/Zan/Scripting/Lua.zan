@@ -928,6 +928,22 @@ public class Lua {
                         if (Lua.mod != 0) { break; }
                     }
                 }
+                #if MACOS
+                if (Lua.mod == 0) {
+                    string[] macCands = new string[] {
+                        "/opt/homebrew/lib/liblua.dylib",
+                        "/opt/homebrew/lib/liblua5.4.dylib",
+                        "/opt/homebrew/lib/liblua5.3.dylib",
+                        "/usr/local/lib/liblua.dylib",
+                        "/usr/local/lib/liblua5.4.dylib",
+                        "/usr/local/lib/liblua5.3.dylib"
+                    };
+                    for (int i = 0; i < macCands.Length; i = i + 1) {
+                        Lua.mod = Interop.Load(macCands[i]);
+                        if (Lua.mod != 0) { break; }
+                    }
+                }
+                #endif
                 for (int i = 0; Lua.mod == 0 && i < cands.Length; i = i + 1) {
                     Lua.mod = Interop.Load(cands[i]);
                     if (Lua.mod != 0) { break; }
