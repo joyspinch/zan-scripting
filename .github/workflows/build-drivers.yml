@@ -1,0 +1,169 @@
+name: build-drivers
+
+# Builds missing Lua 5.4.6 native driver binaries owned by zan-scripting:
+#   - ios-arm64: static/liblua5.4.a (macOS Xcode iphoneos SDK)
+#   - wasm32:    static/liblua5.4.a (requires vars.WASI_SDK_URL)
+#   - ohos-x64 / ohos-arm64: liblua5.4.so + static/liblua5.4.a (requires vars.OHOS_SDK_URL)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target to build (all | ios-arm64 | wasm32 | ohos-x64 | ohos-arm64)'
+        type: choice
+        options: [all, ios-arm64, wasm32, ohos-x64, ohos-arm64]
+        default: all
+
+permissions:
+  contents: read
+
+env:
+  LUA_URL: 'https://www.lua.org/ftp/lua-5.4.6.tar.gz'
+  LUA_SHA256: '7d5ea1b9cb6aa0b59ca3dde1c6adcb57ef83a1ba8e5432c0ecd06bf439b3ad88'
+  LUA_DIR: 'lua-5.4.6'
+
+jobs:
+  ios-arm64:
+    if: inputs.target == 'all' || inputs.target == 'ios-arm64'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Build Lua static archive for ios-arm64
+        run: |
+          set -euo pipefail
+          curl -fsSL -o lua.tar.gz "$LUA_URL"
+          echo "$LUA_SHA256  lua.tar.gz" | shasum -a 256 -c -
+          tar -xzf lua.tar.gz
+
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          CC="$(xcrun --sdk iphoneos --find clang)"
+          AR="$(xcrun --sdk iphoneos --find ar)"
+          SRC="$LUA_DIR/src"
+          SOURCES=$(cd "$SRC" && ls *.c | grep -v -e '^lua\.c$' -e '^luac\.c$')
+
+          mkdir -p build-obj out/ios-arm64/static
+          for f in $SOURCES; do
+            "$CC" -arch arm64 -isysroot "$SDK" -miphoneos-version-min=13.0 \
+              -O2 -DLUA_USE_IOS -c "$SRC/$f" -o "build-obj/${f%.c}.o"
+          done
+          "$AR" rcs out/ios-arm64/static/liblua5.4.a build-obj/*.o
+          printf 'static/liblua5.4.a\n' > out/ios-arm64/lua.bundle
+          shasum -a 256 out/ios-arm64/static/liblua5.4.a > out/ios-arm64/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lua-driver-ios-arm64
+          path: out/ios-arm64
+          if-no-files-found: error
+
+  wasm32:
+    if: inputs.target == 'all' || inputs.target == 'wasm32'
+    runs-on: ubuntu-latest
+    env:
+      WASI_SDK_URL: ${{ vars.WASI_SDK_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check WASI_SDK_URL
+        id: check
+        run: |
+          if [ -z "${WASI_SDK_URL:-}" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Set repository variable WASI_SDK_URL to build wasm32 static Lua."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Lua static archive for wasm32 (WASI)
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o wasi-sdk.tar.gz "$WASI_SDK_URL"
+          tar -xzf wasi-sdk.tar.gz
+          WASI_SDK="$PWD/$(ls -d wasi-sdk-*)"
+
+          curl -fsSL -o lua.tar.gz "$LUA_URL"
+          echo "$LUA_SHA256  lua.tar.gz" | sha256sum -c -
+          tar -xzf lua.tar.gz
+
+          SRC="$LUA_DIR/src"
+          SOURCES=$(cd "$SRC" && ls *.c | grep -v -e '^lua\.c$' -e '^luac\.c$')
+          mkdir -p build-obj out/wasm32/static
+          for f in $SOURCES; do
+            "$WASI_SDK/bin/clang" --target=wasm32-wasi --sysroot="$WASI_SDK/share/wasi-sysroot" \
+              -O2 -DLUA_USE_C89 -c "$SRC/$f" -o "build-obj/${f%.c}.o"
+          done
+          "$WASI_SDK/bin/llvm-ar" rcs out/wasm32/static/liblua5.4.a build-obj/*.o
+          printf 'static/liblua5.4.a\n' > out/wasm32/lua.bundle
+          sha256sum out/wasm32/static/liblua5.4.a > out/wasm32/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          name: lua-driver-wasm32
+          path: out/wasm32
+          if-no-files-found: error
+
+  ohos:
+    if: inputs.target == 'all' || inputs.target == 'ohos-x64' || inputs.target == 'ohos-arm64'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: ohos-x64,   triple: x86_64-linux-ohos }
+          - { rid: ohos-arm64, triple: aarch64-linux-ohos }
+    runs-on: ubuntu-latest
+    env:
+      OHOS_SDK_URL: ${{ vars.OHOS_SDK_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check OHOS_SDK_URL
+        id: check
+        run: |
+          if [ -z "${OHOS_SDK_URL:-}" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Set repository variable OHOS_SDK_URL to build ${{ matrix.rid }} Lua driver."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Lua driver for ${{ matrix.rid }}
+        if: steps.check.outputs.enabled == 'true' && (inputs.target == 'all' || inputs.target == matrix.rid)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o ohos-sdk.tar.gz "$OHOS_SDK_URL"
+          mkdir -p ohos-sdk
+          tar -xzf ohos-sdk.tar.gz -C ohos-sdk
+          NATIVE_DIR="$(dirname "$(find ohos-sdk -path '*/native/llvm/bin/clang' | head -n 1)")/../.."
+          CLANG="$NATIVE_DIR/llvm/bin/clang"
+          AR="$NATIVE_DIR/llvm/bin/llvm-ar"
+          SYSROOT="$NATIVE_DIR/sysroot"
+
+          curl -fsSL -o lua.tar.gz "$LUA_URL"
+          echo "$LUA_SHA256  lua.tar.gz" | sha256sum -c -
+          tar -xzf lua.tar.gz
+
+          SRC="$LUA_DIR/src"
+          SOURCES=$(cd "$SRC" && ls *.c | grep -v -e '^lua\.c$' -e '^luac\.c$')
+          DEST="out/${{ matrix.rid }}"
+          mkdir -p build-obj "$DEST/static"
+
+          "$CLANG" --target=${{ matrix.triple }} --sysroot="$SYSROOT" -O2 -fPIC -shared \
+            -DLUA_USE_LINUX -Wl,-soname,liblua5.4.so \
+            -o "$DEST/liblua5.4.so" $(for f in $SOURCES; do echo "$SRC/$f"; done) -lm -ldl
+          for f in $SOURCES; do
+            "$CLANG" --target=${{ matrix.triple }} --sysroot="$SYSROOT" -O2 -fPIC \
+              -DLUA_USE_LINUX -c "$SRC/$f" -o "build-obj/${f%.c}.o"
+          done
+          "$AR" rcs "$DEST/static/liblua5.4.a" build-obj/*.o
+          printf 'liblua5.4.so\n' > "$DEST/lua.bundle"
+          sha256sum "$DEST/liblua5.4.so" "$DEST/static/liblua5.4.a" > "$DEST/SHA256SUMS.txt"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.check.outputs.enabled == 'true' && (inputs.target == 'all' || inputs.target == matrix.rid)
+        with:
+          name: lua-driver-${{ matrix.rid }}
+          path: out/${{ matrix.rid }}
+          if-no-files-found: error
