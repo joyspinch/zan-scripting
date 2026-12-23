@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Zan.Diagnostics;
+using System.IO;
 using Zan.Security.Cryptography;
 namespace Zan.Scripting;
 
@@ -921,7 +921,7 @@ public class Lua {
                     "liblua5.4.dylib", "liblua5.3.dylib", "liblua.dylib"
                 };
                 // 先查 exe 旁（--publish 随附副本），防 Windows CWD/PATH 劫持。
-                string appdir = ProcessHost.AppDir();
+                string appdir = Lua.ResolveAppDir();
                 if (appdir != "") {
                     for (int i = 0; i < cands.Length; i = i + 1) {
                         Lua.mod = Interop.Load(appdir + "/" + cands[i]);
@@ -1181,5 +1181,18 @@ public class Lua {
         int t = ty(Lua.state, 0 - 1);
         Lua.SetTop(mark);
         return t;
+    }
+    private static string ResolveAppDir() {
+        string app = Environment.GetEnvironmentVariable("ZAN_APP_DIR");
+        if (app != null && app.Length > 0) { return app; }
+        string exe = Environment.ProcessPath;
+        if (exe == null || exe.Length == 0) { return ""; }
+        string dir = Path.GetDirectoryName(exe);
+        if (dir == null || dir.Length == 0) { return ""; }
+        string parent = Path.GetDirectoryName(dir);
+        if (Path.GetFileName(dir) == "MacOS" && Path.GetFileName(parent) == "Contents") {
+            return parent + "/Resources";
+        }
+        return dir;
     }
 }
